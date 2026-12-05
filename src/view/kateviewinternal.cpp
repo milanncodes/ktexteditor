@@ -2957,6 +2957,11 @@ void KateViewInternal::placeCursor(const QPoint &p, bool keepSelection, bool upd
         return;
     }
 
+    if (!keepSelection && doc()->lines() > 0 && !yToKateTextLayout(p.y()).isValid()) {
+        const int lastLine = doc()->lines() - 1;
+        c = KTextEditor::Cursor(lastLine, doc()->lineLength(lastLine));
+    }
+
     if (updateSelection) {
         KateViewInternal::updateSelection(c, keepSelection);
     }
