@@ -2255,6 +2255,9 @@ void KateViewInternal::updateSecondarySelection(int cursorIdx, KTextEditor::Curs
 void KateViewInternal::updateSelection(const KTextEditor::Cursor _newCursor, bool keepSel)
 {
     KTextEditor::Cursor newCursor = _newCursor;
+    if (!keepSel && doc()->lines() > 0 && newCursor.line() == doc()->lines() - 1) {
+        newCursor.setColumn(doc()->lineLength(newCursor.line()));
+    }
     if (keepSel) {
         if (!view()->selection()
             || (m_selectAnchor.line() == -1)
