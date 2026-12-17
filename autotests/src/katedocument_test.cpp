@@ -21,6 +21,7 @@
 #include <QDialog>
 #include <QHashSeed>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -1174,6 +1175,59 @@ void KateDocumentTest::testAutoReloadClearsUndoHistory()
     QCOMPARE(doc.redoCount(), 0u);
     doc.undo();
     QCOMPARE(doc.lines(), 11);
+}
+
+void KateDocumentTest::testAutoReloadVersionControl()
+{
+    const QString gitBin = QStandardPaths::findExecutable(QStringLiteral("git"));
+    if (gitBin.isEmpty()) {
+        QSKIP("git executable not found");
+    }
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("sample.txt"));
+    auto runGit = [&gitBin, &dir](const QStringList &args, int *exitCode) -> bool {
+        QProcess proc;
+        proc.setWorkingDirectory(dir.path());
+        proc.start(gitBin, args);
+        if (!proc.waitForStarted(5000)) {
+            return false;
+        }
+        proc.closeWriteChannel();
+        if (!proc.waitForFinished(5000)) {
+            return false;
+        }
+        *exitCode = proc.exitCode();
+        return proc.exitStatus() == QProcess::NormalExit;
+    };
+    auto writeFile = [&path](const QByteArray &data) -> bool {
+        QFile f(path);
+        return f.open(QFile::WriteOnly | QFile::Truncate) && f.write(data) == data.size() && f.flush();
+    };
+    int code = -1;
+    QVERIFY(writeFile(QByteArrayLiteral("line 1\nline 2\n")));
+    QVERIFY(runGit({QStringLiteral("init")}, &code) && code == 0);
+    QVERIFY(runGit({QStringLiteral("config"), QStringLiteral("user.email"), QStringLiteral("test@example.com")}, &code) && code == 0);
+    QVERIFY(runGit({QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Test User")}, &code) && code == 0);
+    QVERIFY(runGit({QStringLiteral("add"), QStringLiteral("sample.txt")}, &code) && code == 0);
+    QVERIFY(runGit({QStringLiteral("commit"), QStringLiteral("-m"), QStringLiteral("initial commit")}, &code) && code == 0);
+    QVERIFY(writeFile(QByteArrayLiteral("line 1\nline 2\nLine 3\n")));
+    QVERIFY(runGit({QStringLiteral("add"), QStringLiteral("sample.txt")}, &code) && code == 0);
+    QVERIFY(runGit({QStringLiteral("commit"), QStringLiteral("-m"), QStringLiteral("add line 3")}, &code) && code == 0);
+    KTextEditor::DocumentPrivate doc;
+    doc.config()->setValue(KateDocumentConfig::AutoReloadOnExternalChanges, false);
+    doc.config()->setValue(KateDocumentConfig::AutoReloadIfStateIsInVersionControl, true);
+    QVERIFY(doc.openUrl(QUrl::fromLocalFile(path)));
+    QCOMPARE(doc.text(), QStringLiteral("line 1\nline 2\nLine 3\n"));
+    QTest::qWait(1100);
+    QVERIFY(runGit({QStringLiteral("reset"), QStringLiteral("--hard"), QStringLiteral("HEAD~1")}, &code) && code == 0);
+    QTRY_COMPARE_WITH_TIMEOUT(doc.text(), QStringLiteral("line 1\nline 2\n"), 10000);
+    QVERIFY(writeFile(QByteArrayLiteral("line 1\nline 2\nuncommitted\n")));
+    QTRY_COMPARE_WITH_TIMEOUT(doc.text(), QStringLiteral("line 1\nline 2\nuncommitted\n"), 10000);
+    QTest::qWait(1100);
+    QVERIFY(runGit({QStringLiteral("reset"), QStringLiteral("--hard"), QStringLiteral("HEAD")}, &code) && code == 0);
+    QTest::qWait(1000);
+    QCOMPARE(doc.text(), QStringLiteral("line 1\nline 2\nuncommitted\n"));
 }
 
 // answer the next modal dialog: press the button with the given text, or cancel

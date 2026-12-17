@@ -134,6 +134,7 @@ private Q_SLOTS:
     void testDocumentName();
     void testDocumentDeduplication();
     void testAutoReloadClearsUndoHistory();
+    void testAutoReloadVersionControl();
     void testSaveAsOntoFileOpenInOtherDocument();
     void testDeleteDocumentWithViews();
     void testMarksAfterJoiningLines();
