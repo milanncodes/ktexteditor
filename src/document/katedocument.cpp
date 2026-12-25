@@ -5480,7 +5480,9 @@ void KTextEditor::DocumentPrivate::readVariableLine(const QString &t, KTextEdito
                     m_config->setRemoveSpaces(0);
                 }
             } else if (var == QLatin1String("syntax") || var == QLatin1String("hl")) {
-                setHighlightingMode(val);
+                if (setHighlightingMode(val)) {
+                    setDontChangeHlOnSave();
+                }
             } else if (var == QLatin1String("mode")) {
                 setMode(val);
             } else if (var == QLatin1String("encoding")) {
